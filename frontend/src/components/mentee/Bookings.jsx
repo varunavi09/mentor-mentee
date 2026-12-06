@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LoadingSpinner from '../shared/LoadingSpinner';
 import { apiJson, apiFetch } from '../../utils/api';
@@ -6,37 +6,31 @@ import { apiJson, apiFetch } from '../../utils/api';
 const MenteeBookings = ({ user }) => {
   const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
-  const [filteredBookings, setFilteredBookings] = useState([]);
+ 
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    fetchBookings();
-  }, [user.id]);
+const fetchBookings = useCallback(async () => {
+  try {
+    const data = await apiJson(`/api/mentee/bookings/${user.id}`);
+    setBookings(data);
+    setLoading(false);
+  } catch (error) {
+    console.error('Error fetching bookings:', error);
+    setLoading(false);
+  }
+}, [user.id]);
 
-  useEffect(() => {
-    filterBookings();
-  }, [filter, bookings]);
+useEffect(() => {
+  fetchBookings();
+}, [fetchBookings]);
 
-  const fetchBookings = async () => {
-    try {
-      const data = await apiJson(`/api/mentee/bookings/${user.id}`);
-      setBookings(data);
-      setLoading(false);
-    } catch (error) {
-      console.error('Error fetching bookings:', error);
-      setLoading(false);
-    }
-  };
+const filteredBookings =
+  filter === 'all'
+    ? bookings
+    : bookings.filter(b => b.status === filter);
 
-  const filterBookings = () => {
-    if (filter === 'all') {
-      setFilteredBookings(bookings);
-    } else {
-      setFilteredBookings(bookings.filter(b => b.status === filter));
-    }
-  };
 
   const handleCancelBooking = async (bookingId) => {
     if (!window.confirm('Are you sure you want to cancel this booking?')) return;

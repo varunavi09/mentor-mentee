@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import LoadingSpinner from '../shared/LoadingSpinner';
+import React, { useState, useEffect, useCallback } from 'react';
 import { apiJson, apiFetch } from '../../utils/api';
 
 const MentorAvailability = ({ user }) => {
@@ -11,18 +10,18 @@ const MentorAvailability = ({ user }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    fetchAvailability();
-  }, [user.id]);
+  const fetchAvailability = useCallback(async () => {
+  try {
+    const data = await apiJson(`/api/mentor/availability/${user.id}`);
+    setAvailability(data);
+  } catch (error) {
+    console.error('Error fetching availability:', error);
+  }
+}, [user.id]);
 
-  const fetchAvailability = async () => {
-    try {
-      const data = await apiJson(`/api/mentor/availability/${user.id}`);
-      setAvailability(data);
-    } catch (error) {
-      console.error('Error fetching availability:', error);
-    }
-  };
+useEffect(() => {
+  fetchAvailability();
+}, [fetchAvailability]);
 
   const handleAddSlot = async (e) => {
     e.preventDefault();
@@ -30,7 +29,7 @@ const MentorAvailability = ({ user }) => {
     setMessage({ type: '', text: '' });
 
     try {
-      const data = await apiJson('/api/mentor/availability', {
+      await apiJson('/api/mentor/availability', {
         method: 'POST',
         body: {
           mentorId: user.id,

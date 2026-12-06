@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import LoadingSpinner from '../shared/LoadingSpinner';
 import { apiJson } from '../../utils/api';
@@ -14,32 +14,32 @@ const MenteeDashboard = ({ user }) => {
   const [recentBookings, setRecentBookings] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [user.id]);
+const fetchDashboardData = useCallback(async () => {
+  try {
+    const [bookings, mentors] = await Promise.all([
+      apiJson(`/api/mentee/bookings/${user.id}`),
+      apiJson('/api/mentee/mentors')
+    ]);
 
-  const fetchDashboardData = async () => {
-    try {
-      const [bookings, mentors] = await Promise.all([
-        apiJson(`/api/mentee/bookings/${user.id}`),
-        apiJson('/api/mentee/mentors')
-      ]);
+    setStats({
+      totalBookings: bookings.length,
+      pendingBookings: bookings.filter(b => b.status === 'pending').length,
+      acceptedBookings: bookings.filter(b => b.status === 'accepted').length,
+      completedSessions: bookings.filter(b => b.status === 'completed').length,
+      availableMentors: mentors.length
+    });
 
-      setStats({
-        totalBookings: bookings.length,
-        pendingBookings: bookings.filter(b => b.status === 'pending').length,
-        acceptedBookings: bookings.filter(b => b.status === 'accepted').length,
-        completedSessions: bookings.filter(b => b.status === 'completed').length,
-        availableMentors: mentors.length
-      });
+    setRecentBookings(bookings.slice(0, 5));
+  } catch (error) {
+    console.error('Error fetching dashboard data:', error);
+  } finally {
+    setLoading(false);
+  }
+}, [user.id]);
 
-      setRecentBookings(bookings.slice(0, 5));
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+useEffect(() => {
+  fetchDashboardData();
+}, [fetchDashboardData]);
 
   if (loading) {
     return <LoadingSpinner message="Loading dashboard..." />;

@@ -6,7 +6,7 @@ import { apiJson } from '../../utils/api';
 const MentorsList = ({ user }) => {
   const navigate = useNavigate();
   const [mentors, setMentors] = useState([]);
-  const [filteredMentors, setFilteredMentors] = useState([]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExpertise, setSelectedExpertise] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -15,9 +15,7 @@ const MentorsList = ({ user }) => {
     fetchMentors();
   }, []);
 
-  useEffect(() => {
-    filterMentors();
-  }, [searchTerm, selectedExpertise, mentors]);
+ 
 
   const fetchMentors = async () => {
     try {
@@ -30,32 +28,25 @@ const MentorsList = ({ user }) => {
     }
   };
 
-  const filterMentors = () => {
-    let filtered = mentors;
+const filteredMentors = mentors.filter((mentor) => {
+  const search = searchTerm.toLowerCase();
 
-    // Filter by search term
-    if (searchTerm) {
-      filtered = filtered.filter(
-        (mentor) =>
-          mentor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          mentor.expertise.some((exp) =>
-            exp.toLowerCase().includes(searchTerm.toLowerCase())
-          ) ||
-          mentor.industry.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
+  const matchesSearch =
+    !searchTerm ||
+    mentor.name.toLowerCase().includes(search) ||
+    mentor.expertise.some((exp) =>
+      exp.toLowerCase().includes(search)
+    ) ||
+    mentor.industry.toLowerCase().includes(search);
 
-    // Filter by expertise
-    if (selectedExpertise !== 'all') {
-      filtered = filtered.filter((mentor) =>
-        mentor.expertise.some((exp) =>
-          exp.toLowerCase().includes(selectedExpertise.toLowerCase())
-        )
-      );
-    }
+  const matchesExpertise =
+    selectedExpertise === 'all' ||
+    mentor.expertise.some((exp) =>
+      exp.toLowerCase().includes(selectedExpertise.toLowerCase())
+    );
 
-    setFilteredMentors(filtered);
-  };
+  return matchesSearch && matchesExpertise;
+});
 
   const getAllExpertise = () => {
     const allExp = mentors.flatMap((m) => m.expertise);

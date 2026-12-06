@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import LoadingSpinner from '../shared/LoadingSpinner';
 import { apiJson } from '../../utils/api';
@@ -13,22 +13,21 @@ const MentorDetail = ({ user }) => {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    fetchMentorDetails();
-  }, [mentorId]);
+ const fetchMentorDetails = useCallback(async () => {
+  try {
+    const data = await apiJson(`/api/mentee/mentors/${mentorId}`);
+    setMentor(data.mentor);
+    setAvailability(data.availability);
+    setLoading(false);
+  } catch (error) {
+    console.error('Error fetching mentor details:', error);
+    setLoading(false);
+  }
+}, [mentorId]);
 
-  const fetchMentorDetails = async () => {
-    try {
-      const data = await apiJson(`/api/mentee/mentors/${mentorId}`);
-      setMentor(data.mentor);
-      setAvailability(data.availability);
-      setLoading(false);
-    } catch (error) {
-      console.error('Error fetching mentor details:', error);
-      setLoading(false);
-    }
-  };
-
+useEffect(() => {
+  fetchMentorDetails();
+}, [fetchMentorDetails]);
   const handleBookSession = async (availabilityId, date, timeSlot) => {
     setMessage({ type: '', text: '' });
     setBookingLoading(availabilityId);

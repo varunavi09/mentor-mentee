@@ -19,67 +19,29 @@ const VideoCall = ({ user }) => {
   const messagesContainerRef = useRef(null);
   const socketRef = useRef(null);
 
-  useEffect(() => {
-    if (!user) {
-      navigate('/');
-      return;
-    }
-    fetchBookingDetails();
-    }, [user, navigate, fetchBookingDetails]);
+  const userId = user?.id;
+const userName = user?.name;
+const userRole = user?.role;
 
-  useEffect(() => {
-    if (booking) {
-      // Init video
-      loadJitsiMeet();
+const handleEndCall = useCallback(() => {
+  if (jitsiApiRef.current) {
+    const api = jitsiApiRef.current;
+    jitsiApiRef.current = null;
+    api.dispose();
+  }
 
-      // Init socket chat
-      const base = API_BASE || window.location.origin;
-      const socket = io(base, { transports: ['websocket'], reconnection: true });
-      socketRef.current = socket;
+  navigate(
+    userRole === 'mentor'
+      ? '/mentor-dashboard'
+      : '/mentee-dashboard'
+  );
+}, [navigate, userRole]);
 
-      socket.on('connect', () => setSocketConnected(true));
-      socket.on('disconnect', () => setSocketConnected(false));
-
-      socket.emit('join-room', { bookingId, user: { id: user.id, name: user.name, role: user.role } });
-
-      socket.on('chat-message', (payload) => {
-        setMessages((prev) => [...prev, payload]);
-      });
-
-      socket.on('typing', ({ user: typingUser, isTyping }) => {
-        if (typingUser?.id !== user.id) setPeerTyping(!!isTyping);
-      });
-
-      return () => {
-        try { socket.disconnect(); } catch (e) { /* noop */ }
-        if (jitsiApiRef.current) {
-          jitsiApiRef.current.dispose();
-        }
-      };
-    }
-  }, [
-  booking,
-  bookingId,
-  loadJitsiMeet,
-  user.id,
-  user.name,
-  user.role
-]);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-  
-  const scrollToBottom = () => {
-    // Use direct scroll to avoid layout jumping that can hide the chat panel
-    if (messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-    }
-  };
-
-  const fetchBookingDetails = useCallback(async () => {
+const fetchBookingDetails = useCallback(async () => {
   try {
-    const response = await apiFetch(`/api/booking/${bookingId}`);
+    const response = await apiFetch(
+      `/api/booking/${bookingId}`
+    );
 
     if (!response.ok) {
       throw new Error('Booking not found');
@@ -94,71 +56,176 @@ const VideoCall = ({ user }) => {
   }
 }, [bookingId, navigate]);
 
-  const loadJitsiMeet = useCallback(() => {
+const initializeJitsi = useCallback(() => {
+  if (
+    !window.JitsiMeetExternalAPI ||
+    !jitsiContainerRef.current ||
+    jitsiApiRef.current
+  ) {
+    return;
+  }
+
+  const domain = 'meet.jit.si';
+
+  const options = {
+    roomName: `MentorConnect_${bookingId}`,
+    width: '100%',
+    height: '100%',
+    parentNode: jitsiContainerRef.current,
+
+    userInfo: {
+      displayName: userName
+    },
+
+    configOverwrite: {
+      prejoinPageEnabled: false,
+      disableDeepLinking: true
+    },
+
+    interfaceConfigOverwrite: {
+      TOOLBAR_BUTTONS: [
+        'microphone',
+        'camera',
+        'closedcaptions',
+        'desktop',
+        'fullscreen',
+        'fodeviceselection',
+        'hangup',
+        'profile',
+        'chat',
+        'recording',
+        'livestreaming',
+        'etherpad',
+        'sharedvideo',
+        'settings',
+        'raisehand',
+        'videoquality',
+        'filmstrip',
+        'feedback',
+        'stats',
+        'shortcuts',
+        'tileview',
+        'download',
+        'help',
+        'mute-everyone'
+      ]
+    }
+  };
+
+  jitsiApiRef.current =
+    new window.JitsiMeetExternalAPI(domain, options);
+
+  jitsiApiRef.current.addEventListener(
+    'readyToClose',
+    handleEndCall
+  );
+}, [bookingId, userName, handleEndCall]);
+
+const loadJitsiMeet = useCallback(() => {
+  if (window.JitsiMeetExternalAPI) {
+    initializeJitsi();
+    return () => {};
+  }
+
   const script = document.createElement('script');
+
   script.src = 'https://meet.jit.si/external_api.js';
   script.async = true;
-  script.onload = () => initializeJitsi();
+  script.onload = initializeJitsi;
+
+  script.onerror = () => {
+    console.error('Failed to load Jitsi Meet API');
+  };
 
   document.body.appendChild(script);
-}, []);
 
-  const initializeJitsi = () => {
-    if (!window.JitsiMeetExternalAPI) {
-      console.error('Jitsi Meet API not loaded');
-      return;
-    }
-
-    const domain = 'meet.jit.si';
-    const options = {
-      roomName: `MentorConnect_${bookingId}`,
-      width: '100%',
-      height: '100%',
-      parentNode: jitsiContainerRef.current,
-      userInfo: {
-        displayName: user.name
-      },
-      configOverwrite: {
-        prejoinPageEnabled: false,
-        disableDeepLinking: true
-      },
-      interfaceConfigOverwrite: {
-        TOOLBAR_BUTTONS: [
-          'microphone',
-          'camera',
-          'closedcaptions',
-          'desktop',
-          'fullscreen',
-          'fodeviceselection',
-          'hangup',
-          'profile',
-          'chat',
-          'recording',
-          'livestreaming',
-          'etherpad',
-          'sharedvideo',
-          'settings',
-          'raisehand',
-          'videoquality',
-          'filmstrip',
-          'feedback',
-          'stats',
-          'shortcuts',
-          'tileview',
-          'download',
-          'help',
-          'mute-everyone'
-        ]
-      }
-    };
-
-    jitsiApiRef.current = new window.JitsiMeetExternalAPI(domain, options);
-
-    // Listen for when the user hangs up
-    jitsiApiRef.current.addEventListener('readyToClose', () => {
-      handleEndCall();
-    });
+  return () => {
+    script.onload = null;
+    script.onerror = null;
+    script.remove();
   };
+}, [initializeJitsi]);
+
+useEffect(() => {
+  if (!userId) {
+    navigate('/');
+    return;
+  }
+
+  fetchBookingDetails();
+}, [userId, navigate, fetchBookingDetails]);
+
+useEffect(() => {
+  if (!booking || !userId) return;
+
+  // Initialize video conferencing
+  const cleanupJitsiScript = loadJitsiMeet();
+
+  // Initialize real-time chat
+  const base = API_BASE || window.location.origin;
+
+  const socket = io(base, {
+    transports: ['websocket'],
+    reconnection: true
+  });
+
+  socketRef.current = socket;
+
+  socket.on('connect', () => {
+    setSocketConnected(true);
+
+    socket.emit('join-room', {
+      bookingId,
+      user: {
+        id: userId,
+        name: userName,
+        role: userRole
+      }
+    });
+  });
+
+  socket.on('disconnect', () => {
+    setSocketConnected(false);
+  });
+
+  socket.on('chat-message', (payload) => {
+    setMessages((prev) => [...prev, payload]);
+  });
+
+  socket.on('typing', ({ user: typingUser, isTyping }) => {
+    if (typingUser?.id !== userId) {
+      setPeerTyping(!!isTyping);
+    }
+  });
+
+  return () => {
+    cleanupJitsiScript();
+
+    socket.removeAllListeners();
+    socket.disconnect();
+    socketRef.current = null;
+
+    if (jitsiApiRef.current) {
+      const api = jitsiApiRef.current;
+      jitsiApiRef.current = null;
+      api.dispose();
+    }
+  };
+}, [
+  booking,
+  bookingId,
+  loadJitsiMeet,
+  userId,
+  userName,
+  userRole
+]);
+
+useEffect(() => {
+  if (messagesContainerRef.current) {
+    messagesContainerRef.current.scrollTop =
+      messagesContainerRef.current.scrollHeight;
+  }
+}, [messages]);
 
   const handleSendMessage = (e) => {
     e.preventDefault();
@@ -196,14 +263,8 @@ const VideoCall = ({ user }) => {
     }
   };
 
-  const handleEndCall = () => {
-    if (jitsiApiRef.current) {
-      jitsiApiRef.current.dispose();
-    }
-    navigate(user.role === 'mentor' ? '/mentor-dashboard' : '/mentee-dashboard');
-  };
 
-  if (!booking) {
+if (!booking || !user) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
         <div className="text-center">
